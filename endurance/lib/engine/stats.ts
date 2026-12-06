@@ -17,7 +17,8 @@ export interface Adherence {
 }
 
 function counted(s: Session, today: DateStr) {
-  return s.status !== "removed" && (s.date < today || s.status !== "planned");
+  // Extra (unplanned) training never changes adherence, up or down.
+  return !s.extra && s.status !== "removed" && (s.date < today || s.status !== "planned");
 }
 
 export function adherence(sessions: Session[], today: DateStr): Adherence {
@@ -75,7 +76,7 @@ export function weeklyVolume(plan: Plan): WeekVolume[] {
     if (!weeks.has(m)) weeks.set(m, { monday: m, planned: empty(), actual: empty() });
     const w = weeks.get(m)!;
     if (s.sport === "race") continue;
-    if (s.status !== "removed") addTo(w.planned, s, s.durationMin);
+    if (s.status !== "removed" && !s.extra) addTo(w.planned, s, s.durationMin);
     if (s.log) addTo(w.actual, s, s.log.actualMin);
   }
   return [...weeks.values()].sort((a, b) => (a.monday < b.monday ? -1 : 1));

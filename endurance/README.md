@@ -30,6 +30,7 @@ Demo tip: add `?today=2027-01-06` to any URL to pretend it's another day (kept f
 | Logging (done / partly / skipped + optional minutes, km, RPE), adherence per week and block, volume chart, week streak | `lib/engine/stats.ts`, `app/progress` |
 | Readiness check-in that can suggest easier, shorter or rest | `lib/engine/readiness.ts` |
 | Evidence page with sources and an honest evidence-strength label | `lib/content/science.ts`, `app/science` |
+| Strava connect, onboarding prefill and auto-logging | `lib/strava/`, `app/api/strava/`, `components/Strava.tsx` |
 
 ## Rules the engine follows
 
@@ -42,8 +43,34 @@ Demo tip: add `?today=2027-01-06` to any URL to pretend it's another day (kept f
 
 All numbers live in `lib/engine/raceConfig.ts` and `lib/engine/periodization.ts`, so they can be tuned without touching screens. `tests/engine.test.ts` pins the rules above.
 
+## Strava sync (optional)
+
+Without Strava keys the app works fully and the Strava buttons simply don't appear.
+
+What it does:
+- **Connect** (Settings, or "Fill this in from Strava" during onboarding). Read-only scopes: `read,activity:read_all`.
+- **Onboarding prefill** from the last 4 weeks of running, riding and swimming. Strength and generic wearable "Workout" entries are excluded, and an older big effort (e.g. a marathon 8 weeks ago) is mentioned but not used as the starting point.
+- **Auto-sync** when the app opens (at most every 10 min) plus a "Sync now" button. Each activity marks the matching planned session done (or partly done if under half the planned time). A different sport on a planned day counts as partly done with a note. Anything else becomes an "Extra": it counts as showing up and toward volume, never toward adherence. Generic workouts and training from before sign-up are ignored. Nothing imports twice.
+- Tokens are kept server-side in an AES-GCM-encrypted httpOnly cookie, so no database is needed. Disconnect also revokes access on Strava.
+
+Setup:
+1. Create an API application at https://www.strava.com/settings/api. Set **Authorization Callback Domain** to your deploy domain (e.g. `steady-xyz.vercel.app`; use `localhost` for local dev).
+2. Copy `.env.example` to `.env.local` and fill in `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` (or set them in your host's environment variables).
+3. Check Strava's current limits before inviting testers: new API apps have historically been limited to a small number of connected athletes until Strava reviews them, and API calls are rate-limited per app. See https://developers.strava.com/docs/getting-started/ and the rate-limit page.
+4. Before a public launch, swap the orange connect button for Strava's official "Connect with Strava" asset and add "Powered by Strava" attribution (Strava brand guidelines).
+
+## Deploying for a trial
+
+The app needs a Node host now (the Strava routes run server-side). Vercel is the simplest:
+1. Import the GitHub repo in Vercel and set **Root Directory** to `endurance`.
+2. Add `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` under Environment Variables (optional).
+3. Deploy, then put the Vercel domain in your Strava app's callback domain.
+
+Testers open the link on their phone and use "Add to Home Screen". Each tester's data lives on their own phone.
+
 ## Known limits / next steps
 
 - Durations are time-based; no pace or power targets computed from test results yet.
 - Single device. Export a JSON backup from Settings.
-- Later phases (per the brief): accounts and sync, Strava/Garmin import, AI plan tuning, native apps.
+- Garmin import (Garmin users can sync Garmin → Strava in the meantime).
+- Later phases (per the brief): accounts and cloud sync, AI plan tuning, native apps.

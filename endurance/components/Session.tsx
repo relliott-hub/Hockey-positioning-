@@ -36,8 +36,10 @@ export function SessionRow({ s, onOpen }: { s: Session; onOpen?: () => void }) {
           {s.addOn ? " · add-on" : ""}
           {s.shortened ? " · shortened" : ""}
           {s.easyOverride ? " · made easy" : ""}
+          {s.log?.source === "strava" ? " · via Strava" : ""}
         </span>
       </span>
+      {s.extra && <Badge>Extra</Badge>}
       {s.priority === "key" && s.status === "planned" && <Badge tone="key">Key</Badge>}
       {s.status !== "planned" && (
         <Badge tone={s.status === "done" ? "accent" : s.status === "partial" ? "warn" : "neutral"}>
@@ -138,6 +140,7 @@ export function SessionDetail({ s, showDate = false }: { s: Session; showDate?: 
           Logged: {fmtMin(s.log.actualMin)}
           {s.log.distanceKm ? ` · ${s.log.distanceKm} km` : ""}
           {s.log.rpe ? ` · effort ${s.log.rpe}/10` : ""}
+          {s.log.source === "strava" ? " · from Strava" : ""}
         </p>
       )}
 

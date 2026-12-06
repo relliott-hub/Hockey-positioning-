@@ -28,14 +28,14 @@ export const ENDURANCE_SPORTS: Sport[] = ["run", "bike", "swim", "brick"];
 
 /** Minimum useful duration per kind; below this a session is not worth placing. */
 export const MIN_DURATION: Record<SessionKind, number> = {
-  long_run: 40,
+  long_run: 30,
   easy_run: 20,
   quality_run: 30,
   shakeout: 15,
-  long_ride: 60,
+  long_ride: 45,
   easy_ride: 30,
   quality_ride: 40,
-  brick: 70,
+  brick: 60,
   swim_endurance: 30,
   swim_technique: 25,
   open_water: 30,
@@ -145,10 +145,11 @@ function enduranceDrafts(p: Profile, week: WeekPlan, endurMin: number, maxDay: n
 
   if (p.race.type === "marathon") {
     const cap = Math.min(LONG_RUN_CAP.marathon, maxDay);
-    const long = Math.max(40, longMinutes(Math.max(40, p.fitness.longestRunMin), Math.min(peak.run, cap), week, LONG_STEP.run));
+    const long = Math.max(30, longMinutes(Math.max(30, p.fitness.longestRunMin), Math.min(peak.run, cap), week, LONG_STEP.run));
     add("long_run", "key", long, cap);
     // Budget: the long run should be at most ~45% of the week's running.
-    const budget = Math.max(endurMin, long / 0.45);
+    // Long runs can lift the week a little, but never more than 30% above the volume curve.
+    const budget = Math.min(Math.max(endurMin, long / 0.45), endurMin * 1.3);
     // Strides in base are useful but not worth protecting; threshold work later is.
     add("quality_run", phase === "base" ? "support" : "key", clamp((budget - long) * 0.3, 30, 60));
     let rest = budget - long - drafts[1].desired;
@@ -167,10 +168,10 @@ function enduranceDrafts(p: Profile, week: WeekPlan, endurMin: number, maxDay: n
   const brickRun = brickPhase ? (p.race.type === "ironman" ? 20 : 15) : 0;
   const rideCap = Math.min(LONG_RIDE_CAP[p.race.type], maxDay - brickRun);
   const runCap = LONG_RUN_CAP[p.race.type];
-  const longRide = Math.max(60, longMinutes(Math.max(60, p.fitness.longestRideMin), Math.min(peak.ride, rideCap), week, LONG_STEP.ride));
-  const longRun = Math.max(40, longMinutes(Math.max(40, p.fitness.longestRunMin), Math.min(peak.run, runCap), week, LONG_STEP.run));
+  const longRide = Math.max(45, longMinutes(Math.max(45, p.fitness.longestRideMin), Math.min(peak.ride, rideCap), week, LONG_STEP.ride));
+  const longRun = Math.max(30, longMinutes(Math.max(30, p.fitness.longestRunMin), Math.min(peak.run, runCap), week, LONG_STEP.run));
   // Long sessions are ~60% of the endurance week at most.
-  const budget = Math.max(endurMin, (longRide + longRun + brickRun) / 0.6);
+  const budget = Math.min(Math.max(endurMin, (longRide + longRun + brickRun) / 0.6), endurMin * 1.3);
   const swimMin = budget * split.swim;
   const bikeMin = Math.max(budget * split.bike, longRide);
   const runMin = Math.max(budget * split.run, longRun + brickRun);
@@ -417,6 +418,9 @@ export function buildWeek(p: Profile, week: WeekPlan, ctx: BuildContext): Sessio
   // Materialize.
   const sessions: Session[] = [];
   let n = 0;
+  // Strength alternates A/B within the week; mobility rotates its focus.
+  let strengthN = 0;
+  let mobilityN = 0;
   for (const slot of slots) {
     const hasEndurance = enduranceCount(slot) > 0;
     for (const { draft, minutes } of slot.sessions) {
@@ -436,7 +440,7 @@ export function buildWeek(p: Profile, week: WeekPlan, ctx: BuildContext): Sessio
         addOn: (sport === "strength" || sport === "mobility") && hasEndurance ? true : undefined,
         status: "planned",
         brickRunMin: draft.brickRunMin,
-        variant: sport === "strength" || sport === "mobility" ? week.index + n : undefined,
+        variant: sport === "strength" ? strengthN++ : sport === "mobility" ? week.index * 2 + mobilityN++ : undefined,
         reentry: week.reentry || undefined,
       });
     }

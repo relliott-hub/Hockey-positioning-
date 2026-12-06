@@ -70,6 +70,11 @@ function check(p: Profile, type: RaceType, goal: GoalType, today: DateStr): Chec
     reasons.push(`${weeks} weeks is on the short side. A comfortable build is ${minWeeks} weeks, so the plan skips some base work.`);
   }
 
+  if (p.fitness.weeklyHours < 1.5) {
+    // Informational only: starting low is fine, the ramp handles it.
+    reasons.push("You're starting from very little recent endurance training. The first weeks are deliberately gentle and build about 7% a week from there.");
+  }
+
   if (type !== "marathon") {
     const poolDays = p.equipment.poolDays.filter(Boolean).length;
     if (poolDays === 0) {

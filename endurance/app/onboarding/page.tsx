@@ -1,7 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ConnectStravaButton, useStravaCallback, useStravaStatus } from "@/components/Strava";
+import { stravaActivities, StravaError, STRAVA_ERRORS } from "@/lib/strava/client";
+import { estimateFitness } from "@/lib/strava/import";
 import { Badge, Button, Card, Chip } from "@/components/ui";
 import { addDays, DAY_NAMES, DAY_SHORT, dayIndex, fmtMin, mondayOf } from "@/lib/engine/dates";
 import { assessFeasibility } from "@/lib/engine/feasibility";
@@ -11,6 +14,8 @@ import type { DayAvailability, Discipline, Experience, GoalType, Profile, RaceTy
 import { sessionsInWeek } from "@/lib/engine/stats";
 import { describeSession } from "@/lib/content/workouts";
 import { useStore } from "@/lib/store";
+
+const DRAFT_KEY = "steady.onboarding";
 
 const MINUTE_STEPS = [0, 20, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 360];
 
@@ -85,8 +90,51 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 export default function Onboarding() {
   const { today, saveProfile, data } = useStore();
   const router = useRouter();
-  const [p, setP] = useState<Profile>(() => data.profile ?? defaultProfile(today));
-  const [step, setStep] = useState(data.profile ? 1 : 0);
+  // A draft survives the round trip to Strava's login page.
+  const draft = (() => {
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      return raw ? (JSON.parse(raw) as { p: Profile; step: number }) : null;
+    } catch {
+      return null;
+    }
+  })();
+  const [p, setP] = useState<Profile>(() => draft?.p ?? data.profile ?? defaultProfile(today));
+  const [step, setStep] = useState(draft?.step ?? (data.profile ? 1 : 0));
+  const [strava] = useStravaStatus();
+  const [stravaNotes, setStravaNotes] = useState<string[] | null>(null);
+  const [stravaBusy, setStravaBusy] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ p, step }));
+    } catch {
+      /* ignore */
+    }
+  }, [p, step]);
+
+  const fillFromStrava = async () => {
+    setStravaBusy(true);
+    try {
+      const acts = await stravaActivities(addDays(today, -120));
+      const f = estimateFitness(acts, today);
+      const snapDown = (v: number, opts: number[]) => opts.filter((o) => o <= v).at(-1) ?? opts[0];
+      setP((x) => ({
+        ...x,
+        fitness: {
+          ...x.fitness,
+        weeklyHours: [0, 1, 2, 3, 4, 5, 6, 8, 10].reduce((b, o) => (Math.abs(o - f.weeklyHours) < Math.abs(b - f.weeklyHours) ? o : b), 0),
+        longestRunMin: snapDown(f.longestRunMin, [0, 20, 30, 45, 60, 90, 120, 150]),
+        longestRideMin: snapDown(f.longestRideMin, [0, 30, 60, 90, 120, 180, 240]),
+        },
+      }));
+      setStravaNotes([...f.notes, "Answers below are filled in from Strava. Adjust anything that looks off."]);
+    } catch (e) {
+      setStravaNotes([STRAVA_ERRORS[e instanceof StravaError ? e.code : "strava_error"]]);
+    }
+    setStravaBusy(false);
+  };
+  useStravaCallback(() => void fillFromStrava());
   const tri = isTri(p.race.type);
   const steps = ["Welcome", "Race", "Fitness", "Your week", "Gear", "Review"];
 
@@ -109,6 +157,11 @@ export default function Onboarding() {
   const raceInPast = p.race.date <= addDays(today, 14);
 
   const finish = () => {
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* ignore */
+    }
     saveProfile({ ...p, createdAt: data.profile?.createdAt ?? new Date().toISOString() });
     router.replace("/today");
   };
@@ -204,6 +257,21 @@ export default function Onboarding() {
         <div className="space-y-6">
           <h1 className="text-2xl font-bold">Where are you starting from?</h1>
           <p className="-mt-3 text-muted">Honest answers make a safer plan. Rough is fine.</p>
+          {strava?.configured &&
+            (strava.connected ? (
+              <Button kind="secondary" className="w-full" onClick={fillFromStrava} disabled={stravaBusy}>
+                {stravaBusy ? "Reading your Strava…" : "Fill this in from Strava"}
+              </Button>
+            ) : (
+              <ConnectStravaButton returnTo="/onboarding" label="Fill this in from Strava" />
+            ))}
+          {stravaNotes && (
+            <Card className="space-y-1 text-sm">
+              {stravaNotes.map((n) => (
+                <p key={n}>{n}</p>
+              ))}
+            </Card>
+          )}
           <Field label="Endurance experience">
             {(
               [
@@ -217,7 +285,7 @@ export default function Onboarding() {
               </Chip>
             ))}
           </Field>
-          <Field label="Training per week lately" hint="Average over the last month, all sports.">
+          <Field label="Endurance training per week lately" hint="Running, riding and swimming, averaged over the last month. Don't count gym time.">
             {[0, 1, 2, 3, 4, 5, 6, 8, 10].map((h) => (
               <Chip key={h} active={p.fitness.weeklyHours === h} onClick={() => setFit({ weeklyHours: h })}>
                 {h === 0 ? "None" : h === 10 ? "10+ h" : `${h} h`}

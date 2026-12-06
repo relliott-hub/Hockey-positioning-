@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CheckinCard } from "@/components/Checkin";
+import { useAutoSync, useStravaCallback } from "@/components/Strava";
 import { SessionDetail, SessionRow } from "@/components/Session";
 import { Button, Card, SectionTitle, Sheet } from "@/components/ui";
 import { describeSession } from "@/lib/content/workouts";
@@ -24,6 +25,9 @@ export default function Today() {
   const profile = data.profile!;
   const [open, setOpen] = useState<Session | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const { syncStrava } = useStore();
+  useAutoSync();
+  useStravaCallback(() => void syncStrava());
 
   const todays = plan.sessions.filter((s) => s.date === today && s.status !== "removed");
   const endurance = todays.filter((s) => s.sport !== "strength" && s.sport !== "mobility");

@@ -97,6 +97,9 @@ export interface SessionLog {
   rpe?: number;
   note?: string;
   loggedAt: string;
+  /** Imported from Strava rather than tapped in. */
+  source?: "strava";
+  stravaId?: string;
 }
 
 export interface Session {
@@ -129,6 +132,8 @@ export interface Session {
   movedFrom?: DateStr;
   /** Short system note shown on the card, e.g. why it was moved. */
   note?: string;
+  /** Unplanned training (e.g. imported from Strava). Counts toward volume, never toward adherence. */
+  extra?: boolean;
 }
 
 export interface WeekPlan {

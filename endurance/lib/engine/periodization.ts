@@ -60,7 +60,10 @@ export function buildWeeks(p: Profile, today: DateStr, opts: VolumeOptions = {})
   const avail = availableMinutes(p);
   const t = TARGETS[p.race.type][p.race.goal];
   const peakMin = Math.min(avail, t.comfortablePeakHours * 60);
-  const recent = Math.max(90, p.fitness.weeklyHours * 60);
+  // Starting point: what the user does now, with a modest floor so a plan
+  // exists at all. Starting from near zero is fine; the ramp does the work.
+  const floor = { marathon: 120, half_ironman: 150, ironman: 180 }[p.race.type];
+  const recent = Math.max(floor, p.fitness.weeklyHours * 60);
   const start = Math.min(opts.startMin ?? recent, peakMin);
   const cutbackEvery = (p.fitness.age ?? 0) >= 45 ? 3 : 4;
   const phaseCap: Record<Phase, number> = {

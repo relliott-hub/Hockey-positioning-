@@ -103,6 +103,13 @@ describe.each(PROFILES)("plan generation: %s", (_name, p) => {
     }
   });
 
+  it("alternates strength A and B within a week", () => {
+    for (const w of plan.weeks) {
+      const v = sessionsInWeek(plan, w.start).filter((s) => s.kind === "strength").map((s) => (s.variant ?? 0) % 2);
+      expect(new Set(v).size, `week ${w.index}`).toBe(v.length);
+    }
+  });
+
   it("does not schedule anything before today", () => {
     expect(plan.sessions.every((s) => s.date >= TODAY)).toBe(true);
   });

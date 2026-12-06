@@ -23,7 +23,7 @@ export default function WeekView() {
   const [openId, setOpenId] = useState<string | null>(null);
   const week = plan.weeks.find((w) => w.start === monday);
   const sessions = sessionsInWeek(plan, monday);
-  const active = sessions.filter((s) => s.status !== "removed" && s.sport !== "race");
+  const active = sessions.filter((s) => s.status !== "removed" && s.sport !== "race" && !s.extra);
   const total = active.reduce((a, s) => a + s.durationMin, 0);
   const split = intensitySplit(sessions);
   const adh = adherence(sessions, today);

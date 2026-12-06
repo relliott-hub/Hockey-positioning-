@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { StravaCard } from "@/components/Strava";
 import { Button, Card, Chip, SectionTitle } from "@/components/ui";
 import { rebuildFromToday } from "@/lib/engine/reschedule";
 import type { ZoneMethod } from "@/lib/engine/types";
@@ -28,6 +29,8 @@ export default function Settings() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Settings</h1>
+
+      <StravaCard />
 
       <SectionTitle>Been away?</SectionTitle>
       <Card className="space-y-3">

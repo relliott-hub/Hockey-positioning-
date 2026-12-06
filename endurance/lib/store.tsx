@@ -4,6 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { localToday } from "./engine/dates";
 import { generatePlan } from "./engine/plan";
 import { rebuildFromToday } from "./engine/reschedule";
+import { addDays } from "./engine/dates";
+import { stravaActivities, StravaError, STRAVA_ERRORS } from "./strava/client";
+import { applyActivities } from "./strava/import";
 import type { ChangeResult, Checkin, DateStr, Plan, Profile } from "./engine/types";
 
 // v1 persistence: one user, localStorage. The shape is versioned so a later
@@ -16,6 +19,7 @@ export interface AppData {
   profile?: Profile;
   plan?: Plan;
   checkins: Record<DateStr, Checkin>;
+  strava?: { importedIds: string[]; lastSync?: string };
 }
 
 interface Store {
@@ -32,6 +36,8 @@ interface Store {
   /** Change display-only preferences without rebuilding the plan. */
   updatePrefs: (p: Partial<Pick<Profile, "zones">>) => void;
   reset: () => void;
+  /** Pull activities from Strava and match them to the plan. Returns a status line. */
+  syncStrava: (opts?: { quiet?: boolean }) => Promise<string>;
   replaceData: (d: AppData) => void;
 }
 
@@ -112,6 +118,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updatePrefs: (prefs) => data.profile && persist({ ...data, profile: { ...data.profile, ...prefs } }),
       saveCheckin: (c) => persist({ ...data, checkins: { ...data.checkins, [c.date]: c } }),
       reset: () => persist(EMPTY),
+      syncStrava: async ({ quiet } = {}) => {
+        if (!data.plan) return "";
+        const from = data.plan.sessions.reduce((m, x) => (x.date < m ? x.date : m), data.plan.startDate);
+        const since = data.strava?.lastSync ? addDays(data.strava.lastSync.slice(0, 10), -3) : from;
+        try {
+          const acts = await stravaActivities(since < from ? from : since);
+          const imported = data.strava?.importedIds ?? [];
+          const r = applyActivities(data.plan, acts, imported, today);
+          persist({
+            ...data,
+            plan: r.plan,
+            strava: { importedIds: [...imported, ...r.importedIds], lastSync: new Date().toISOString() },
+          });
+          const msg =
+            r.matched + r.extras === 0
+              ? "Strava is up to date."
+              : `From Strava: ${r.matched} session${r.matched === 1 ? "" : "s"} logged${r.extras ? `, plus ${r.extras} extra` : ""}. Nice work.`;
+          if (!quiet || r.matched + r.extras > 0) setToast(msg);
+          return msg;
+        } catch (e) {
+          const msg = STRAVA_ERRORS[e instanceof StravaError ? e.code : "strava_error"] ?? STRAVA_ERRORS.strava_error;
+          if (!quiet) setToast(msg);
+          return msg;
+        }
+      },
       replaceData: (d) => persist(d),
     }),
     [ready, data, today, toast, persist],

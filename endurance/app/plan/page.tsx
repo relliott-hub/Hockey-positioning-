@@ -24,7 +24,7 @@ export default function PlanView() {
   const thisMonday = mondayOf(today);
   const weekTotals = plan.weeks.map((w) =>
     sessionsInWeek(plan, w.start)
-      .filter((s) => s.status !== "removed" && s.sport !== "race")
+      .filter((s) => s.status !== "removed" && s.sport !== "race" && !s.extra)
       .reduce((a, s) => a + s.durationMin, 0),
   );
   const max = Math.max(...weekTotals, 60);
